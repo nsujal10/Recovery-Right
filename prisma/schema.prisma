@@ -1,0 +1,267 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- USERS MODULE ---
+
+model Profile {
+  id          String   @id @default(uuid())
+  userId      String   @unique @map("user_id") // Supabase Auth UID
+  fullName    String?  @map("full_name")
+  avatarUrl   String?  @map("avatar_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  settings    UserSetting?
+  checkins    DailyCheckin[]
+  painLogs    PainLog[]
+  mentalLogs  MentalLog[]
+  progress    UserRecoveryProgress[]
+  goals       Goal[]
+  journals    Journal[]
+  resourceProgress ResourceProgress[]
+  notifications Notification[]
+  conversations AiConversation[]
+
+  @@map("profiles")
+}
+
+model UserSetting {
+  id                  String   @id @default(uuid())
+  userId              String   @unique @map("user_id")
+  notificationsEnabled Boolean  @default(true) @map("notifications_enabled")
+  theme               String   @default("light")
+  language            String   @default("en")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  profile             Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// --- CHECKINS MODULE ---
+
+model DailyCheckin {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  date      DateTime @db.Date
+  mood      Int?     // 1-10
+  energy    Int?     // 1-10
+  sleep     Float?   // hours
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_checkins")
+}
+
+// --- PAIN MODULE ---
+
+model PainLog {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  intensity Int      // 1-10
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  areas     PainArea[]
+  symptoms  PainSymptom[]
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("pain_logs")
+}
+
+model PainArea {
+  id      String  @id @default(uuid())
+  logId   String  @map("log_id")
+  name    String  // e.g., "lower_back"
+  
+  log     PainLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@map("pain_areas")
+}
+
+model PainSymptom {
+  id      String  @id @default(uuid())
+  logId   String  @map("log_id")
+  name    String  // e.g., "sharp"
+
+  log     PainLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@map("pain_symptoms")
+}
+
+// --- MENTAL MODULE ---
+
+model MentalLog {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  moodScore Int      @map("mood_score") // 1-10
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  symptoms  MentalSymptom[]
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("mental_logs")
+}
+
+model MentalSymptom {
+  id      String    @id @default(uuid())
+  logId   String    @map("log_id")
+  name    String
+
+  log     MentalLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@map("mental_symptoms")
+}
+
+// --- RECOVERY MODULE ---
+
+model RecoveryPlan {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tasks       RecoveryTask[]
+  
+  @@map("recovery_plans")
+}
+
+model RecoveryTask {
+  id          String   @id @default(uuid())
+  planId      String   @map("plan_id")
+  title       String
+  description String?
+  order       Int
+  
+  plan        RecoveryPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userProgress UserRecoveryProgress[]
+
+  @@map("recovery_tasks")
+}
+
+model UserRecoveryProgress {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  taskId      String    @map("task_id")
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at")
+
+  profile     Profile      @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  task        RecoveryTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId])
+  @@map("user_recovery_progress")
+}
+
+// --- GOALS MODULE ---
+
+model Goal {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  title       String
+  targetDate  DateTime? @map("target_date")
+  completed   Boolean   @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  milestones  GoalMilestone[]
+  profile     Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("goals")
+}
+
+model GoalMilestone {
+  id        String  @id @default(uuid())
+  goalId    String  @map("goal_id")
+  title     String
+  completed Boolean @default(false)
+
+  goal      Goal    @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@map("goal_milestones")
+}
+
+// --- JOURNALS MODULE ---
+
+model Journal {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("journals")
+}
+
+// --- RESOURCES MODULE ---
+
+model Resource {
+  id          String   @id @default(uuid())
+  title       String
+  type        String   // e.g., "video", "article"
+  url         String
+  category    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  userProgress ResourceProgress[]
+
+  @@map("resources")
+}
+
+model ResourceProgress {
+  id              String  @id @default(uuid())
+  userId          String  @map("user_id")
+  resourceId      String  @map("resource_id")
+  progressPercent Int     @default(0) @map("progress_percent")
+  completed       Boolean @default(false)
+
+  profile         Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  resource        Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, resourceId])
+  @@map("resource_progress")
+}
+
+// --- AI MODULE ---
+
+model AiConversation {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  message   String
+  response  String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("ai_conversations")
+}
+
+// --- NOTIFICATIONS MODULE ---
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile   Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("notifications")
+}
